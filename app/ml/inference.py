@@ -1,7 +1,9 @@
-# -*- coding: utf-8 -*-
-import numpy as np
 import os
+
+import numpy as np
+
 from app.core.config import settings
+
 
 class Tensor:
     def __init__(self, data):
@@ -47,8 +49,8 @@ class InferenceEngine:
                 b1 = arrays["b1"]
                 w2 = arrays["w2"]  
                 b2 = arrays["b2"]  
-            except Exception as e:
-                raise FileNotFoundError(f"Model weight file corrupted: {str(e)}")
+            except Exception as e: # noqa : BLE001
+                raise FileNotFoundError(f"Model weight file corrupted: {e!s}")
         else:
             np.random.seed(42)
             w1 = np.random.randn(4, 32) * np.sqrt(2.0 / 4)

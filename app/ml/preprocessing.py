@@ -1,7 +1,8 @@
-# -*- coding: utf-8 -*-
 import numpy as np
+
 from app.api.schemas import PredictRequest
 from app.core.config import settings
+
 
 class TargetScaler:
     def __init__(self):

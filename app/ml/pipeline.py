@@ -1,13 +1,16 @@
 import json
+from pathlib import Path
+
 import joblib
 import mlflow
 import pandas as pd
-from pathlib import Path
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
+
 from app.core.contracts import RawTelemetrySchema
+
 RAW_PATH = Path("data/raw/telemetry.csv")
 OUT_PATH = Path("data/processed")
 ART_PATH = Path("artifacts")
@@ -70,10 +73,10 @@ def main() -> None:
     joblib.dump(preprocessor, ART_PATH / "preprocessor.joblib")
 
     report = {
-        "raw_rows": int(len(raw_df)),
-        "windowed_rows": int(len(windowed_df)),
-        "train_rows": int(len(train_out)),
-        "test_rows": int(len(test_out)),
+        "raw_rows": len(raw_df),
+        "windowed_rows": len(windowed_df),
+        "train_rows": len(train_out),
+        "test_rows": len(test_out),
     }
     (OUT_PATH / "validation_report.json").write_text(json.dumps(report, indent=2, default=int))
 

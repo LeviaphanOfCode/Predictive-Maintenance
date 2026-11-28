@@ -1,18 +1,18 @@
 import uuid
-from datetime import datetime, timezone
- 
+from datetime import UTC, datetime
+
 from fastapi.testclient import TestClient
- 
+
 from app.main import app
- 
+
 client = TestClient(app)
  
 def _payload(n=60):
     return {
         "request_id": str(uuid.uuid4()),
         "equipment_id": "PUMP_001",
-        "from_ts": datetime(2026, 11, 27, 10, 0, tzinfo=timezone.utc).isoformat(),
-        "to_ts": datetime(2026, 11, 27, 10, 1, tzinfo=timezone.utc).isoformat(),
+        "from_ts": datetime(2026, 11, 27, 10, 0, tzinfo=UTC).isoformat(),
+        "to_ts": datetime(2026, 11, 27, 10, 1, tzinfo=UTC).isoformat(),
         "telemetry": {
             "temperature": [75.0] * n,
             "pressure": [15.0] * n,

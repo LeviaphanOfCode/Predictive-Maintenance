@@ -1,9 +1,12 @@
-import pytest
+from datetime import UTC, datetime
 from uuid import uuid4
-from datetime import datetime, timezone
+
+import pytest
+
 from app.api.schemas import PredictRequest, PredictResponse
 from app.ml.inference import InferenceEngine
 from app.services.prediction import PredictiveMaintenanceService
+
 
 @pytest.fixture
 def mock_telemetry():
@@ -23,8 +26,8 @@ def test_successful_inference_schema(service, mock_telemetry):
     req = PredictRequest(
         request_id=uuid4(),
         equipment_id="TURBINE_UNIT_01",
-        from_ts=datetime.now(timezone.utc),
-        to_ts=datetime.now(timezone.utc),
+        from_ts=datetime.now(UTC),
+        to_ts=datetime.now(UTC),
         telemetry=mock_telemetry
     )
     res = service.run_prediction(req)
@@ -41,8 +44,8 @@ def test_anomaly_input_changes_behavior(service):
     req = PredictRequest(
         request_id=uuid4(),
         equipment_id="PUMP_UNIT_42",
-        from_ts=datetime.now(timezone.utc),
-        to_ts=datetime.now(timezone.utc),
+        from_ts=datetime.now(UTC),
+        to_ts=datetime.now(UTC),
         telemetry=bad_telemetry
     )
     res = service.run_prediction(req)
@@ -54,8 +57,8 @@ def test_invalid_telemetry_length_raises_error(mock_telemetry):
         PredictRequest(
             request_id=uuid4(),
             equipment_id="PUMP_UNIT_42",
-            from_ts=datetime.now(timezone.utc),
-            to_ts=datetime.now(timezone.utc),
+            from_ts=datetime.now(UTC),
+            to_ts=datetime.now(UTC),
             telemetry=mock_telemetry
         )
 

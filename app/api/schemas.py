@@ -1,15 +1,15 @@
 from datetime import datetime
-from typing import Dict, List
 from uuid import UUID
- 
+
 from pydantic import BaseModel, ConfigDict, Field, field_validator
- 
+
+
 class PredictRequest(BaseModel):
     request_id: UUID
     equipment_id: str
     from_ts: datetime
     to_ts: datetime
-    telemetry: Dict[str, List[float]]
+    telemetry: dict[str, list[float]]
  
     @field_validator("telemetry")
     @classmethod
@@ -33,6 +33,6 @@ class PredictResponse(BaseModel):
     equipment_id: str
     predicted_class: str
     confidence: float = Field(ge=0.0, le=1.0)
-    top_k: List[TopKItem]
+    top_k: list[TopKItem]
     fallback_triggered: bool
     model_version: str

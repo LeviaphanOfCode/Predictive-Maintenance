@@ -1,5 +1,6 @@
 import pandera as pa
-from pandera import Column, Check, DataFrameSchema
+from pandera import Check, Column, DataFrameSchema
+
 RawTelemetrySchema = DataFrameSchema(
     {
         "device_id": Column(str, Check.str_matches(r"^DEV_\d{4}$"), nullable=False, required=False),

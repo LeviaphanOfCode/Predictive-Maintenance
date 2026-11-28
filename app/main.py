@@ -3,15 +3,15 @@ import logging
 import time
 import uuid
 from contextlib import asynccontextmanager
- 
+
 from fastapi import FastAPI
- 
-from app.api.schemas import PredictRequest, PredictResponse
+
 from app.api.logger import get_json_logger
+from app.api.schemas import PredictRequest, PredictResponse
 from app.core.config import settings
 from app.ml.inference import InferenceEngine
 from app.services.prediction import PredictiveMaintenanceService
- 
+
 logger = get_json_logger("pump_api")
 MODEL_VERSION = settings.MODEL_VERSION
  
@@ -20,7 +20,7 @@ async def lifespan(app: FastAPI):
     try:
         engine = InferenceEngine(weights_path="models/weights.npz")
         app.state.service = PredictiveMaintenanceService(engine)
-    except Exception as e:
+    except Exception as e: # noqa: BLE001
         logger.error(f"Ошибка загрузки весов: {e}")
         app.state.service = None
     yield
@@ -43,7 +43,7 @@ def predict(req: PredictRequest):
         response = app.state.service.run_prediction(req)
         predicted_class = response.predicted_class
         confidence = response.confidence
-    except Exception:
+    except Exception: # noqa: BLE001
         source = "fallback_rule"
         temps = req.telemetry["temperature"]
         vibs = req.telemetry["vibration"]

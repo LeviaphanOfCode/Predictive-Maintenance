@@ -1,9 +1,10 @@
-# -*- coding: utf-8 -*-
 import numpy as np
+
 from app.api.schemas import PredictRequest, PredictResponse, TopKItem
-from app.ml.preprocessing import Preprocessor
-from app.ml.inference import InferenceEngine
 from app.core.config import settings
+from app.ml.inference import InferenceEngine
+from app.ml.preprocessing import Preprocessor
+
 
 class PredictiveMaintenanceService:
     def __init__(self, inference_engine: InferenceEngine):
@@ -16,10 +17,10 @@ class PredictiveMaintenanceService:
         
         try:
             probs = self.engine.predict_probabilities(prepared_data)
-        except FileNotFoundError as e:
-            raise e
-        except Exception as e:
-            raise RuntimeError(f"Inference Engine crashed: {str(e)}")
+        except FileNotFoundError:
+            raise
+        except Exception as e: # noqa: BLE001
+            raise RuntimeError(f"Inference Engine crashed: {e!s}")
 
         max_idx = int(np.argmax(probs))
         predicted_class = settings.CLASSES[max_idx]

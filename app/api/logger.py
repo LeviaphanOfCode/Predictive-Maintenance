@@ -1,7 +1,8 @@
 import json
 import logging
 import sys
- 
+
+
 class JSONFormatter(logging.Formatter):
     def format(self, record):
         log_obj = {

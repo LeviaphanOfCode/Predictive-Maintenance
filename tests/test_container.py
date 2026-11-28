@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import requests
 
@@ -9,8 +9,8 @@ def _payload(equipment_id="PUMP_001", n=60):
     return {
         "request_id": str(uuid.uuid4()),
         "equipment_id": equipment_id,
-        "from_ts": datetime(2026, 1, 1, tzinfo=timezone.utc).isoformat(),
-        "to_ts": datetime(2026, 1, 1, 0, 1, tzinfo=timezone.utc).isoformat(),
+        "from_ts": datetime(2026, 1, 1, tzinfo=UTC).isoformat(),
+        "to_ts": datetime(2026, 1, 1, 0, 1, tzinfo=UTC).isoformat(),
         "telemetry": {
             "temperature": [75.0] * n,
             "pressure": [15.0] * n,
