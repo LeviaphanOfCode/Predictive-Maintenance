@@ -1,3 +1,5 @@
+![CI](https://github.com/LeviaphanOfCode/Predictive-Maintenance/actions/workflows/workflow.yml/badge.svg?branch=develop_lab6)
+
 # Над лабораторной работали...
 
 Гуль Эмиль, Галиакберов Динар, ЕТ-312
