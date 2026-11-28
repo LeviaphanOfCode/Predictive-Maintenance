@@ -11,3 +11,4 @@ dvc
 mlflow
 joblib==1.4.2
 pyarrow
+httpx==0.28.1
