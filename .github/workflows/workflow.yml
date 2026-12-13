@@ -86,7 +86,7 @@ jobs:
         run: docker stop test-api || true
 
       - name: Установка зависимостей фронтенда
-        run: pip install -r frontend frontend/requirements.txt
+        run: pip install -r frontend/requirements.txt
 
       - name: Тестирование клиентского слоя (pytest frontend)
         run: PYTHONPATH=frontend pytest tests_frontend -v
