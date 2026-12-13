@@ -1,23 +1,23 @@
-import uuid
-from datetime import UTC, datetime
-
+import os
 import requests
 
 BASE = "http://localhost:8000"
 
-def _payload(equipment_id="PUMP_001", n=60):
+
+def _payload(device_id="PUMP_001"):
     return {
-        "request_id": str(uuid.uuid4()),
-        "equipment_id": equipment_id,
-        "from_ts": datetime(2026, 1, 1, tzinfo=UTC).isoformat(),
-        "to_ts": datetime(2026, 1, 1, 0, 1, tzinfo=UTC).isoformat(),
-        "telemetry": {
-            "temperature": [75.0] * n,
-            "pressure": [15.0] * n,
-            "vibration": [3.2] * n,
-            "humidity": [45.0] * n,
-        },
+        "device_id": device_id,
+        "temperature": 75.0,
+        "vibration": 3.2,
+        "pressure": 15.0,
+        "current": 45.0,
     }
+
+
+def _headers():
+    token = os.getenv("APP_DEMO_TOKEN", "my-secret-local-token-2026")
+    return {"Authorization": f"Bearer {token}"}
+
 
 def test_container_health():
     res = requests.get(f"{BASE}/health")
@@ -26,17 +26,19 @@ def test_container_health():
     assert body["status"] == "ok"
     assert body["model_version"] == "1.4.0"
 
+
 def test_container_predict():
-    res = requests.post(f"{BASE}/predict", json=_payload())
+    res = requests.post(f"{BASE}/api/v1/predict", json=_payload(), headers=_headers())
     assert res.status_code == 200
     data = res.json()
-    assert data["predicted_class"] in ["safe", "warning", "critical"]
-    assert 0.0 <= data["confidence"] <= 1.0
-    assert isinstance(data["fallback_triggered"], bool)
-    assert data["model_version"] == "1.4.0"
+    assert data["prediction"]["decision"] in ["safe", "warning", "critical"]
+    assert 0.0 <= data["prediction"]["failure_probability"] <= 1.0
+    assert isinstance(data["metadata"]["degraded"], bool)
+    assert data["metadata"]["model_version"] == "1.4.0"
+
 
 def test_container_predict_validation():
     bad = _payload()
-    del bad["telemetry"]["humidity"]
-    res = requests.post(f"{BASE}/predict", json=bad)
+    del bad["current"]
+    res = requests.post(f"{BASE}/api/v1/predict", json=bad, headers=_headers())
     assert res.status_code == 422

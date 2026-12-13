@@ -60,15 +60,14 @@
 
 ## 4. Требования к системе
 
-| Тип | Формулировка | Критерий приёмки |
-|---|---|---|
-| FR-01 | Приём данных через REST API | `POST /api/v1/predict` принимает JSON с `equipment_id` и диапазоном `from/to`; система сама запрашивает телеметрию и возвращает класс. |
-| FR-02 | Валидация входных данных | При нарушении схемы — `400 Bad Request` с указанием поля. |
-| FR-03 | Автоматический fallback | При `max(softmax) < 0.75` выбирается класс с максимальным риском (`failure > warning > normal`), в ответе выставляется `fallback_triggered = true`. Порог из конфига, версионируется с моделью. |
-| NFR-01 | Производительность | Инференс одного окна (60×1 сек) ≤ 150 мс на CPU (p95), ≤ 200 мс (p99). |
-| NFR-02 | Воспроизводимость | Ответ содержит `model_version` и `request_id`. |
-| NFR-03 | Безопасность | Доступ по `X-API-Key`. |
-| NFR-04 | Качество классификации | macro-F1 ≥ 0.85, recall по классу `failure` ≥ 0.95. |
+| FR-01 | Приём данных через REST API | `POST /api/v1/predict` принимает JSON (`TelemetryInput`: `device_id`, `temperature`, `vibration`, `pressure`, `current`) и возвращает прогноз (`PredictionOutput`). |
+| FR-02 | Валидация входных данных | При нарушении диапазонов, типов, пропуске полей, передаче `NaN` или лишних полей (`extra="forbid"`) — `422 Unprocessable Entity`. |
+| FR-03 | Автоматический fallback | При недоступности весов модели или сбое инференса применяется пороговое правило; в метаданных выставляется `source = "fallback_rule"`, `degraded = true`, `failure_probability = null`. |
+| FR-04 | Проверка состояния сервиса | `GET /health` возвращает `200 OK` при живом процессе; `GET /ready` возвращает `200 OK` при загруженной модели и `503 Service Unavailable` при её отсутствии. |
+| NFR-01 | Производительность | Инференс одного запроса ≤ 150 мс на CPU (p95); загрузка весов модели происходит однократно при старте приложения (`lifespan`). |
+| NFR-02 | Воспроизводимость и аудит | Ответ и JSONL-лог содержат `trace_id` (UUIDv4), `model_version` (`1.4.0`), `timestamp_utc` и `latency_ms`. |
+| NFR-03 | Безопасность и квотирование | Доступ по заголовку `Authorization: Bearer <APP_DEMO_TOKEN>` (`401`/`403`). Ограничение скорости 60 запросов/мин со скользящим окном (`429 Too Many Requests` + `Retry-After`). |
+| NFR-04 | Качество классификации | macro-F1 ≥ 0.85, recall по классу `critical` ≥ 0.95. |
 
 ---
 
@@ -179,14 +178,19 @@ flowchart TB
 
 ### Таблица компонентов
 
+### Таблица компонентов
+
 | Компонент | Назначение модуля | Входные данные | Выходные данные | Используемые библиотеки |
 |---|---|---|---|---|
-| `app.api.routes` | Обработка HTTP-запросов, маршрутизация, аутентификация | HTTP-запрос | HTTP-ответ | fastapi, starlette, uvicorn |
-| `app.api.schemas` | Pydantic-схемы валидации вход/выход | Сырые данные JSON | Строго типизированный объект (`PredictRequest` / `PredictResponse`) | pydantic |
-| `app.ml.preprocessing` | Трансформация признаков: окна, нормализация, извлечение | Словарь признаков (телеметрия) | NumPy array / Tensor | numpy, pandas, scikit-learn |
-| `app.ml.inference` | Исполнение инференса модели, softmax | Подготовленные фичи | Числовое предсказание, вероятности классов | onnxruntime, torch, joblib |
-| `app.services.prediction` | Оркестрация: порог 0.75, автоматический fallback, бизнес-правила | Сырой запрос, вердикт модели | Готовый бизнес-результат (`predicted_class`, `fallback_triggered`) | Чистый Python |
-| `app.repositories` | Персистентность фактов прогноза и алертов | Сущность прогноза | Запись в БД | sqlalchemy, aiosqlite |
+| `app.main` | Инициализация FastAPI, `lifespan` загрузки весов, эндпоинты `/health`, `/ready`, `/api/v1/predict`, fallback | HTTP-запрос | HTTP-ответ (`PredictionOutput`) | fastapi, uvicorn |
+| `app.api.security` | Проверка Bearer-токена (`APP_DEMO_TOKEN`) и полномочий (`can_predict`) | Заголовок `Authorization` | Объект `Client` или `401`/`403`/`503` | fastapi.security, secrets |
+| `app.api.limiter` | Ограничитель запросов со скользящим окном (`MemoryRateLimiter`, 60 req / 60 sec) | `client_id` | Допуск или `429` + `Retry-After` | collections, threading, time |
+| `app.api.schemas` | Строгая валидация контрактов входа (`TelemetryInput`) и выхода (`PredictionOutput`) | Сырой JSON | Типизированные модели Pydantic | pydantic |
+| `app.api.logger` | Форматирование структурированных JSON-логов в `sys.stdout` | `LogRecord` + `extra_data` | Валидная строка JSONL | logging, json, sys |
+| `app.ml.model_adapter` | Адаптер между Pydantic-схемой, препроцессором и движком модели | `TelemetryInput` | Вероятность класса `critical` (`float`) | numpy |
+| `app.ml.preprocessing` | Нормализация признаков (`TargetScaler` по `SCALER_MINS`/`SCALER_MAXS`) | `TelemetryInput` | `np.ndarray` формы `(1, 4)` | numpy |
+| `app.ml.inference` | Загрузка весов `models/weights.npz` и прямой проход сети (`Linear` + `ReLU` + `Softmax`) | Вектор `(1, 4)` | Распределение вероятностей по 3 классам | numpy |
+| `app.services.prediction` | Применение порогов классификации и консервативного порога `FALLBACK_THRESHOLD = 0.75` | `TelemetryInput` | Объект `Prediction` | Чистый Python |
 
 ---
 
@@ -196,111 +200,92 @@ flowchart TB
 
 **Заголовки:**
 
-```
+```http
 Content-Type: application/json
-X-API-Key: <secret_token>
+Authorization: Bearer <APP_DEMO_TOKEN>
 ```
 
-**Схема входных данных (Pydantic):**
+**Схема входных данных (`TelemetryInput`):**
 
 ```python
-from pydantic import BaseModel, Field, field_validator
-from uuid import UUID
-from datetime import datetime
-from typing import Dict, List
+from typing import Literal
+from pydantic import BaseModel, ConfigDict, Field
 
-class PredictRequest(BaseModel):
-    request_id: UUID = Field(description="Уникальный идентификатор запроса (UUIDv4)")
-    equipment_id: str = Field(description="Идентификатор единицы оборудования")
-    from_ts: datetime = Field(description="Начало окна телеметрии")
-    to_ts: datetime = Field(description="Конец окна телеметрии")
-    telemetry: Dict[str, List[float]] = Field(
-        description="Временные ряды датчиков: 4 канала по 60 точек"
-    )
-
-    @field_validator("telemetry")
-    @classmethod
-    def validate_telemetry_channels(cls, v):
-        required_channels = ["temperature", "pressure", "vibration", "humidity"]
-        for channel in required_channels:
-            if channel not in v:
-                raise ValueError(f"Missing required telemetry channel: {channel}")
-            if len(v[channel]) != 60:
-                raise ValueError(f"Channel {channel} must contain exactly 60 data points")
-        return v
-
-    model_config = {
-        "json_schema_extra": {
-            "example": {
-                "request_id": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
-                "equipment_id": "PUMP_UNIT_42",
-                "from_ts": "2026-09-28T10:00:00Z",
-                "to_ts": "2026-09-28T10:01:00Z",
-                "telemetry": {
-                    "temperature": [75.0] * 60,
-                    "pressure": [15.0] * 60,
-                    "vibration": [3.2] * 60,
-                    "humidity": [45.0] * 60
-                }
-            }
-        }
-    }
+class TelemetryInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+    device_id: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    temperature: float = Field(ge=-50, le=200)
+    vibration: float = Field(ge=0, le=100)
+    pressure: float = Field(ge=0, le=50)
+    current: float = Field(ge=0, le=100)
 ```
 
-**Схема успешного ответа (200 OK):**
-
-```python
-class TopKItem(BaseModel):
-    cls: str
-    prob: float
-
-class PredictResponse(BaseModel):
-    model_config = {"protected_namespaces": ()}
-
-    request_id: str = Field(description="UUID запроса для аудита")
-    equipment_id: str = Field(description="Идентификатор оборудования")
-    predicted_class: str = Field(description="safe | warning | critical")
-    confidence: float = Field(ge=0.0, le=1.0, description="max(softmax)")
-    top_k: List[TopKItem] = Field(description="Топ-3 класса с вероятностями")
-    fallback_triggered: bool = Field(description="true, если confidence < 0.75")
-    model_version: str = Field(description="Семантическая версия модели")
-```
-
-**Пример тела успешного ответа:**
+**Пример тела запроса:**
 
 ```json
 {
-  "request_id": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
-  "equipment_id": "PUMP_UNIT_42",
-  "predicted_class": "critical",
-  "confidence": 0.68,
-  "top_k": [
-    {"cls": "critical", "prob": 0.68},
-    {"cls": "warning",  "prob": 0.24},
-    {"cls": "safe",     "prob": 0.08}
-  ],
-  "fallback_triggered": true,
-  "model_version": "1.4.0"
+  "device_id": "DEV_0042",
+  "temperature": 82.0,
+  "vibration": 4.8,
+  "pressure": 6.2,
+  "current": 45.0
 }
 ```
 
-**Спецификация ошибок валидации (400 Bad Request):**
+**Пример успешного ответа (200 OK, штатный ML-инференс):**
 
 ```json
 {
-  "error": "VALIDATION_FAILED",
-  "detail": [
-    {
-      "field": "from_ts",
-      "message": "Value must be earlier than to_ts"
-    }
-  ]
+  "trace_id": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
+  "device_id": "DEV_0042",
+  "prediction": {
+    "failure_probability": 0.142,
+    "decision": "critical",
+    "threshold_used": 0.75
+  },
+  "metadata": {
+    "model_version": "1.4.0",
+    "latency_ms": 0.85,
+    "timestamp_utc": "2026-12-13T12:00:00Z",
+    "source": "ml_model",
+    "degraded": false
+  }
 }
 ```
+
+**Пример ответа в резервном режиме (200 OK, при недоступности модели):**
+
+```json
+{
+  "trace_id": "09b87115-7a90-4e70-97ae-30730b174321",
+  "device_id": "DEV_0042",
+  "prediction": {
+    "failure_probability": null,
+    "decision": "warning",
+    "threshold_used": 0.70
+  },
+  "metadata": {
+    "model_version": "1.4.0",
+    "latency_ms": 0.12,
+    "timestamp_utc": "2026-12-13T12:00:05Z",
+    "source": "fallback_rule",
+    "degraded": true
+  }
+}
+```
+
+**Семантика кодов состояния HTTP:**
+
+- `200 OK` — успешный расчёт (`source: "ml_model"`) либо явный резервный ответ (`source: "fallback_rule"`, `degraded: true`).
+- `401 Unauthorized` — заголовок `Authorization` отсутствует или передан неверный Bearer-токен (возвращает `WWW-Authenticate: Bearer`).
+- `403 Forbidden` — клиент аутентифицирован, но ему запрещено выполнение прогноза (`can_predict == False`).
+- `422 Unprocessable Entity` — ошибка валидации входного JSON (пропущено поле, выход за диапазон, `NaN`, неверный тип или лишнее поле).
+- `429 Too Many Requests` — исчерпана квота клиента (60 запросов за 60 секунд); ответ содержит заголовок `Retry-After`.
+- `503 Service Unavailable` — не настроена переменная `APP_DEMO_TOKEN` на сервере или модель не загружена (на `/ready`).
 
 ### 7.2. Системные эндпоинты
 
-**GET /api/v1/health** — проверка состояния сервиса:
+**GET /health** — проверка жизнеспособности процесса (liveness):
 
 ```json
 {
@@ -309,13 +294,13 @@ class PredictResponse(BaseModel):
 }
 ```
 
-**GET /metrics** — выдача метрик для Prometheus в формате OpenMetrics:
+**GET /ready** — проверка готовности модели к обслуживанию трафика (readiness):
 
-```
-inference_latency_ms{quantile="0.95"} 138
-requests_total{endpoint="/predict"} 1024
-errors_total{endpoint="/predict"} 3
-fallback_rate 0.12
+```json
+{
+  "status": "ready",
+  "model_loaded": true
+}
 ```
 
 ---
@@ -414,42 +399,80 @@ fallback_rate 0.12
 - При недоступности Model Registry — сервис продолжает работать на последней загруженной в память версии модели.
 - При `fallback_triggered = true` решение принимается автоматически по правилу риска `failure > warning > normal`; результат помечается в аудит-логе.
 
+### 9.4. Ограничения учебной реализации
+
+- **Аутентификация:** используется статический токен из переменной окружения `APP_DEMO_TOKEN` (проверка через `secrets.compare_digest`). В текущей реализации отсутствуют срок действия токена (TTL), механизм автоматической ротации ключей и полноценная база учетных записей.
+- **Ограничитель запросов (`MemoryRateLimiter`):** счетчик запросов хранится в оперативной памяти одного процесса (`collections.deque` + `threading.Lock`). При перезапуске сервиса история сбрасывается, а при масштабировании на несколько воркеров (`--workers > 1`) каждый процесс ведет независимый подсчет квоты (для кластерного режима требуется внешнее хранилище, например Redis).
+- **Синхронный инференс:** вычисления выполняются в синхронном обработчике FastAPI; архитектура рассчитана на одиночные запросы без батчинга.
+
 ---
 
 ## 10. Структура репозитория
 
-```
-ai-system-predictive-maintenance/
-├── .gitignore              # Исключения Git (кэш, venv, веса моделей)
-├── .dockerignore           # Исключения контекста сборки Docker
-├── Dockerfile              # Многослойная сборка образа
-├── requirements.txt        # Необходимые зависимости для импорта библиотек
-├── LICENSE                 # MIT License
-├── README.md               # Архитектурный отчет (разделы 1–10)
+```text
+Predictive-Maintenance/
+├── .github/workflows/          # CI/CD пайплайн
 ├── app/
-│   ├── api/                # Pydantic-схемы и роуты
-│   │   ├── schemas.py
-│   │   └── routes.py
-│   ├── core/               # Конфигурация и логирование
-│   │   ├── config.py
-│   │   ├── contracts.py
-│   ├── data/               # Загрузка и валидация телеметрии
-│   ├── ml/                 # ModelLoader, preprocessing, inference
-│   │   ├── inference.py
-│   │   ├── pipeline.py
-│   │   ├── preprocessing.py
-│   ├── services/           # Бизнес-логика (порог, fallback, правила)
-│   │   ├── prediction.py
-│   ├── repositories/       # Слой персистентности (SQLite)
-│   └── main.py             # Точка входа FastAPI
-├── docs/
-│   ├── architecture.md
-│   └── adr/
-│       ├── ADR-01-sync-vs-async.md
-│       ├── ADR-02-model-registry.md
-│       └── ADR-03-monolith-vs-microservices.md
-├── models/                 # Артефакты модели (в .gitignore)
-│   │   ├── weights.npz
-└── tests/
-│   │   ├── test_container.py                 #smoke-тесты контейнера
+│   ├── api/                    # Сетевой слой: схемы, безопасность, лимитер, логирование
+│   │   ├── limiter.py          # Скользящее окно MemoryRateLimiter
+│   │   ├── logger.py           # JSONL-логгер в sys.stdout
+│   │   ├── schemas.py          # Pydantic-модели TelemetryInput и PredictionOutput
+│   │   └── security.py         # Bearer-аутентификация (APP_DEMO_TOKEN) и полномочия
+│   ├── core/                   # Конфигурация и контракты данных
+│   │   ├── config.py           # Версия модели, пороги, параметры скейлера
+│   │   └── contracts.py        # Pandera-схема валидации сырых данных
+│   ├── ml/                     # Вычислительный ML-слой (независим от HTTP)
+│   │   ├── inference.py        # Прямой проход модели на NumPy
+│   │   ├── model_adapter.py    # Адаптер модели и обработка классов
+│   │   ├── pipeline.py         # Пайплайн подготовки данных и MLflow-трекинг
+│   │   └── preprocessing.py    # Масштабирование входных признаков
+│   ├── services/               # Слой бизнес-логики
+│   │   └── prediction.py       # Применение порогов и принятие решения
+│   └── main.py                 # Точка входа FastAPI, lifespan, роуты и fallback
+├── artifacts/                  # Сохраненные артефакты предобработки
+├── data/                       # Сырые и обработанные наборы данных
+├── docs/                       # Архитектурная документация и ADR
+├── models/                     # Веса модели (weights.npz, отслеживаются через DVC)
+├── tests/                      # Автоматические тесты
+│   ├── test_api.py             # Проверка эндпоинтов, статусов 200/401/422/429
+│   ├── test_component.py       # Модульные тесты адаптера, схемы и инференса
+│   ├── test_container.py       # Интеграционные smoke-тесты запущенного сервиса
+│   ├── test_limiter.py         # Тесты скользящего окна и независимости клиентов
+│   └── test_resilience.py      # Проверка деградации и активации fallback_rule
+├── Dockerfile                  # Контейнеризация сервиса
+├── MODEL_CARD.md               # Карточка модели и метрики качества
+├── requirements.txt            # Зафиксированные зависимости проекта
+└── README.md                   # Архитектурный отчет и инструкция
+```
+
+---
+
+## 11. Инструкция по запуску и тестированию
+
+### 11.1. Подготовка окружения (Linux / macOS)
+
+```bash
+python3 -m venv venv
+source venv/bin/activate
+./venv/bin/pip install -r requirements.txt
+```
+
+### 11.2. Запуск локального сервера
+
+Задайте локальный секретный токен через переменную окружения `APP_DEMO_TOKEN` (без сохранения секрета в Git) и запустите Uvicorn в один воркер:
+
+```bash
+APP_DEMO_TOKEN="local-dev-secret-token" ./venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Интерактивная документация Swagger UI доступна по адресу: `http://127.0.0` (токен вводится через кнопку **Authorize**).
+
+### 11.3. Запуск автоматических тестов
+
+```bash
+# Модульные и API-тесты (без запущенного сервера)
+PYTHONPATH=. ./venv/bin/python -m pytest --ignore=tests/test_container.py -v
+
+# Полный прогон вместе с проверкой запущенного локального сервера
+PYTHONPATH=. APP_DEMO_TOKEN="local-dev-secret-token" ./venv/bin/python -m pytest -v
 ```

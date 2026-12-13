@@ -1,68 +1,60 @@
-from datetime import UTC, datetime
-from uuid import uuid4
-
 import pytest
+from pydantic import ValidationError
 
-from app.api.schemas import PredictRequest, PredictResponse
+from app.api.schemas import TelemetryInput, Prediction
 from app.ml.inference import InferenceEngine
+from app.ml.model_adapter import ModelAdapter
 from app.services.prediction import PredictiveMaintenanceService
 
 
 @pytest.fixture
-def mock_telemetry():
-    return {
-        "temperature": [65.0] * 60,
-        "pressure": [30.0] * 60,
-        "vibration": [12.0] * 60,
-        "humidity": [45.0] * 60
-    }
+def valid_telemetry():
+    return TelemetryInput(
+        device_id="TURBINE_UNIT_01",
+        temperature=65.0,
+        vibration=12.0,
+        pressure=30.0,
+        current=45.0,
+    )
+
 
 @pytest.fixture
 def service():
-    engine = InferenceEngine(weights_path=None)
-    return PredictiveMaintenanceService(engine)
+    adapter = ModelAdapter(weights_path=None)
+    return PredictiveMaintenanceService(adapter)
 
-def test_successful_inference_schema(service, mock_telemetry):
-    req = PredictRequest(
-        request_id=uuid4(),
-        equipment_id="TURBINE_UNIT_01",
-        from_ts=datetime.now(UTC),
-        to_ts=datetime.now(UTC),
-        telemetry=mock_telemetry
-    )
-    res = service.run_prediction(req)
-    assert isinstance(res, PredictResponse)
-    assert res.model_version == "1.3.0"
+
+def test_successful_inference_schema(service, valid_telemetry):
+    res = service.run_prediction(valid_telemetry)
+    assert isinstance(res, Prediction)
+    assert res.decision in ["safe", "warning", "critical"]
+    assert 0.0 <= res.failure_probability <= 1.0
+    assert res.threshold_used == 0.75
+
 
 def test_anomaly_input_changes_behavior(service):
-    bad_telemetry = {
-        "temperature": [195.0] * 60,
-        "pressure": [95.0] * 60,
-        "vibration": [48.0] * 60,
-        "humidity": [80.0] * 60
-    }
-    req = PredictRequest(
-        request_id=uuid4(),
-        equipment_id="PUMP_UNIT_42",
-        from_ts=datetime.now(UTC),
-        to_ts=datetime.now(UTC),
-        telemetry=bad_telemetry
+    bad_telemetry = TelemetryInput(
+        device_id="PUMP_UNIT_42",
+        temperature=195.0,
+        vibration=48.0,
+        pressure=45.0,
+        current=80.0,
     )
-    res = service.run_prediction(req)
-    assert res.predicted_class == "critical"
+    res = service.run_prediction(bad_telemetry)
+    assert res.decision == "critical"
 
-def test_invalid_telemetry_length_raises_error(mock_telemetry):
-    mock_telemetry["temperature"] = [65.0] * 10
-    with pytest.raises(ValueError):
-        PredictRequest(
-            request_id=uuid4(),
-            equipment_id="PUMP_UNIT_42",
-            from_ts=datetime.now(UTC),
-            to_ts=datetime.now(UTC),
-            telemetry=mock_telemetry
+
+def test_invalid_telemetry_range_raises_error():
+    with pytest.raises(ValidationError):
+        TelemetryInput(
+            device_id="PUMP_UNIT_42",
+            temperature=500.0,
+            vibration=12.0,
+            pressure=30.0,
+            current=45.0,
         )
+
 
 def test_inference_engine_failure_handling():
     with pytest.raises(FileNotFoundError):
-        InferenceEngine(weights_path="corrupted_weights.npy")
-
+        InferenceEngine(weights_path="corrupted_weights.npz")
