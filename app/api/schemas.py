@@ -20,7 +20,7 @@ class TelemetryInput(BaseModel):
 class Prediction(BaseModel):
     model_config = ConfigDict(allow_inf_nan=False)
     failure_probability: float | None = Field(default=None, ge=0, le=1)
-    decision: Literal["normal", "high_risk", "manual_check"]
+    decision: Literal["safe", "warning", "critical"]
     threshold_used: float = Field(ge=0, le=1)
 
 class Metadata(BaseModel):
