@@ -59,6 +59,8 @@
 ---
 
 ## 4. Требования к системе
+
+| Тип | Формулировка | Критерий приёмки |
 |---|---|---|
 | FR-01 | Приём данных через REST API | `POST /api/v1/predict` принимает JSON (`TelemetryInput`: `device_id`, `temperature`, `vibration`, `pressure`, `current`) и возвращает прогноз (`PredictionOutput`). |
 | FR-02 | Валидация входных данных | При нарушении диапазонов, типов, пропуске полей, передаче `NaN` или лишних полей (`extra="forbid"`) — `422 Unprocessable Entity`. |
