@@ -2,7 +2,7 @@ name: ML System CI/CD
  
 on:
   push:
-    branches: [ main, develop_lab7 ]
+    branches: [ main, develop_Emil, develop_lab8 ]
   pull_request:
     branches: [ main ]
  
@@ -84,3 +84,9 @@ jobs:
       - name: Остановка контейнера
         if: always()
         run: docker stop test-api || true
+
+      - name: Установка зависимостей фронтенда
+        run: pip install -r frontend frontend/requirements.txt
+
+      - name: Тестирование клиентского слоя (pytest frontend)
+        run: PYTHONPATH=frontend pytest tests_frontend -v

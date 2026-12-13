@@ -232,3 +232,6 @@ models/*.npz
 
 mlruns/
 mlflow.db
+
+.venv-ui/
+request_history.csv

@@ -18,9 +18,6 @@ class PredictiveMaintenanceService:
         else:
             decision = "safe"
 
-        if probability < self.threshold:
-            decision = "critical"
-
         return Prediction(
             failure_probability=round(probability, 3),
             decision=decision,
