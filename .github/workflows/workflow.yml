@@ -3,7 +3,7 @@ name: ML System CI/CD
  
 on:
   push:
-    branches: [ main, develop_lab6 ]
+    branches: [ main, develop_lab7 ]
   pull_request:
     branches: [ main ]
  
