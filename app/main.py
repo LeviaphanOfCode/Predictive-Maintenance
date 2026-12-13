@@ -11,7 +11,7 @@ from app.api.schemas import TelemetryInput, PredictionOutput, Prediction
 from app.api.security import Client, require_predict
 from app.api.limiter import MemoryRateLimiter
 from app.core.config import settings
-from app.ml.inference import InferenceEngine
+from app.ml.model_adapter import ModelAdapter
 from app.services.prediction import PredictiveMaintenanceService
 
 logger = get_json_logger("pump_api")
@@ -21,12 +21,14 @@ MODEL_VERSION = settings.MODEL_VERSION
 async def lifespan(app: FastAPI):
     app.state.limiter = MemoryRateLimiter(limit=60)
     try:
-        engine = InferenceEngine(weights_path="models/weights.npz")
-        app.state.service = PredictiveMaintenanceService(engine)
+        model_adapter = ModelAdapter(weights_path="models/weights.npz")
+        app.state.service = PredictiveMaintenanceService(model_adapter)
     except Exception as e: 
         logger.error(f"Ошибка загрузки весов: {e}")
         app.state.service = None
     yield
+
+
 
 app = FastAPI(title="Resilient Pump API", version=MODEL_VERSION, lifespan=lifespan)
 
