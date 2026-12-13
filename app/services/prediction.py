@@ -13,28 +13,29 @@ class PredictiveMaintenanceService:
         self.threshold = settings.FALLBACK_THRESHOLD
 
     def run_prediction(self, request: TelemetryInput) -> Prediction:
-       
-        prepared_data = self.preprocessor.process(request)
 
+        prepared_data = self.preprocessor.process(request)
+        
         try:
             probs = self.engine.predict_probabilities(prepared_data)
         except FileNotFoundError:
             raise
-        except Exception as e:
+        except Exception as e: 
             raise RuntimeError(f"Inference Engine crashed: {e!s}")
 
-       
         max_idx = int(np.argmax(probs))
         predicted_class = settings.CLASSES[max_idx]
         confidence = float(probs[max_idx])
 
-
         if confidence < self.threshold:
-            predicted_class = "high_risk"
-            confidence = float(probs[settings.CLASSES.index("critical")])
-
+            predicted_class = "critical" 
+            if "critical" in settings.CLASSES:
+                confidence = float(probs[settings.CLASSES.index("critical")])
+            else:
+                confidence = 1.0
+       
         return Prediction(
             failure_probability=round(confidence, 3), 
-            decision="high_risk" if predicted_class == "critical" else "normal", 
+            decision=predicted_class, 
             threshold_used=self.threshold
         )
