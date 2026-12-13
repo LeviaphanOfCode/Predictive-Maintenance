@@ -1,4 +1,5 @@
 import logging
+import math
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -20,15 +21,15 @@ MODEL_VERSION = settings.MODEL_VERSION
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.limiter = MemoryRateLimiter(limit=60)
+    app.state.model = None
     try:
         model_adapter = ModelAdapter(weights_path="models/weights.npz")
         app.state.service = PredictiveMaintenanceService(model_adapter)
-    except Exception as e: 
+        app.state.model = model_adapter
+    except Exception as e:
         logger.error(f"Ошибка загрузки весов: {e}")
         app.state.service = None
     yield
-
-
 
 app = FastAPI(title="Resilient Pump API", version=MODEL_VERSION, lifespan=lifespan)
 
@@ -48,15 +49,23 @@ def health():
 
 @app.get("/ready")
 def ready():
-    if app.state.service is None:
+    if app.state.model is None:
         raise HTTPException(503, "Модель не готова")
     return {"status": "ready", "model_loaded": True}
 
-@app.post("/api/v1/predict", response_model=PredictionOutput)
+@app.post(
+    "/api/v1/predict",
+    response_model=PredictionOutput,
+    responses={
+        401: {"description": "Нет доступа"},
+        403: {"description": "Действие запрещено"},
+        429: {"description": "Превышена квота"},
+        503: {"description": "Модель недоступна"}
+    }
+)
 def predict(req: TelemetryInput, client: Client = Depends(admitted_client)):
     start = time.perf_counter()
     trace_id = str(uuid.uuid4())
-    
     source = "ml_model"
     degraded = False
 
@@ -66,13 +75,23 @@ def predict(req: TelemetryInput, client: Client = Depends(admitted_client)):
         
         prediction_result = app.state.service.run_prediction(req)
         
+        # Проверка вероятности (если она есть)
+        prob = prediction_result.failure_probability
+        if prob is not None and (not math.isfinite(prob) or not 0 <= prob <= 1):
+            raise ValueError("Некорректный результат модели")
+        
     except Exception as e:
         logger.error(f"Fallback triggered: {e}")
         source = "fallback_rule"
         degraded = True
         
-        critical = req.temperature > 95.0 or req.vibration > 6.0
-        decision_class = "critical" if critical else "safe"
+        # Fallback под 3 класса
+        if req.temperature > 95.0 or req.vibration > 6.0:
+            decision_class = "critical"
+        elif req.temperature > 80.0 or req.vibration > 4.0:
+            decision_class = "warning"
+        else:
+            decision_class = "safe"
         
         prediction_result = Prediction(
             failure_probability=None,
