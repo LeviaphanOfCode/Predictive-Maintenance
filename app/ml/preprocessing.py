@@ -1,6 +1,6 @@
 import numpy as np
 
-from app.api.schemas import PredictRequest
+from app.api.schemas import TelemetryInput
 from app.core.config import settings
 
 
@@ -16,12 +16,12 @@ class Preprocessor:
     def __init__(self):
         self.scaler = TargetScaler()
 
-    def process(self, request: PredictRequest) -> np.ndarray:
+    def process(self, request: TelemetryInput) -> np.ndarray:
         features = [
-            np.mean(request.telemetry["temperature"]),
-            np.mean(request.telemetry["pressure"]),
-            np.mean(request.telemetry["vibration"]),
-            np.mean(request.telemetry["humidity"])
+            request.temperature,
+            request.pressure,
+            request.vibration,
+            request.current
         ]
         full_features = np.array(features, dtype=np.float32)
         full_features = self.scaler.transform(full_features)
