@@ -1,41 +1,28 @@
-import numpy as np
-
 from app.api.schemas import TelemetryInput, Prediction
 from app.core.config import settings
-from app.ml.inference import InferenceEngine
-from app.ml.preprocessing import Preprocessor
+from app.ml.model_adapter import ModelAdapter
 
 
 class PredictiveMaintenanceService:
-    def __init__(self, inference_engine: InferenceEngine):
-        self.preprocessor = Preprocessor()
-        self.engine = inference_engine
-        self.threshold = settings.FALLBACK_THRESHOLD
+    def __init__(self, model_adapter: ModelAdapter):
+        self.model = model_adapter
+        self.threshold = settings.FALLBACK_THRESHOLD 
 
     def run_prediction(self, request: TelemetryInput) -> Prediction:
-
-        prepared_data = self.preprocessor.process(request)
+        probability = self.model.predict_probability(request)
         
-        try:
-            probs = self.engine.predict_probabilities(prepared_data)
-        except FileNotFoundError:
-            raise
-        except Exception as e: 
-            raise RuntimeError(f"Inference Engine crashed: {e!s}")
+        if probability >= 0.70:
+            decision = "critical"
+        elif probability >= 0.40:
+            decision = "warning"
+        else:
+            decision = "safe"
 
-        max_idx = int(np.argmax(probs))
-        predicted_class = settings.CLASSES[max_idx]
-        confidence = float(probs[max_idx])
+        if probability < self.threshold:
+            decision = "critical"
 
-        if confidence < self.threshold:
-            predicted_class = "critical" 
-            if "critical" in settings.CLASSES:
-                confidence = float(probs[settings.CLASSES.index("critical")])
-            else:
-                confidence = 1.0
-       
         return Prediction(
-            failure_probability=round(confidence, 3), 
-            decision=predicted_class, 
+            failure_probability=round(probability, 3),
+            decision=decision,
             threshold_used=self.threshold
         )
