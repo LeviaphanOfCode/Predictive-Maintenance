@@ -59,7 +59,7 @@
 ---
 
 ## 4. Требования к системе
-
+|---|---|---|
 | FR-01 | Приём данных через REST API | `POST /api/v1/predict` принимает JSON (`TelemetryInput`: `device_id`, `temperature`, `vibration`, `pressure`, `current`) и возвращает прогноз (`PredictionOutput`). |
 | FR-02 | Валидация входных данных | При нарушении диапазонов, типов, пропуске полей, передаче `NaN` или лишних полей (`extra="forbid"`) — `422 Unprocessable Entity`. |
 | FR-03 | Автоматический fallback | При недоступности весов модели или сбое инференса применяется пороговое правило; в метаданных выставляется `source = "fallback_rule"`, `degraded = true`, `failure_probability = null`. |
