@@ -15,7 +15,7 @@ class TelemetryInput(BaseModel):
     pressure: float = Field(ge=0, le=50,
                             description="Давление, бар; учебный диапазон")
     current: float = Field(ge=0, le=100,
-                           description="Ток, А; учебный диапазон") # <-- Добавлено
+                           description="Ток, А; учебный диапазон")
 
 class Prediction(BaseModel):
     model_config = ConfigDict(allow_inf_nan=False)
