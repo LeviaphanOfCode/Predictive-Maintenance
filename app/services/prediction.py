@@ -1,4 +1,4 @@
-from app.api.schemas import TelemetryInput, Prediction
+from app.api.schemas import Prediction, TelemetryInput
 from app.core.config import settings
 from app.ml.model_adapter import ModelAdapter
 

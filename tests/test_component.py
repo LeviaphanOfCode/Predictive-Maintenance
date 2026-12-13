@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from app.api.schemas import TelemetryInput, Prediction
+from app.api.schemas import Prediction, TelemetryInput
 from app.ml.inference import InferenceEngine
 from app.ml.model_adapter import ModelAdapter
 from app.services.prediction import PredictiveMaintenanceService

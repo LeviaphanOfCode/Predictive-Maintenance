@@ -1,7 +1,9 @@
 from datetime import datetime
 from typing import Literal
 from uuid import UUID
+
 from pydantic import BaseModel, ConfigDict, Field
+
 
 class TelemetryInput(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)

@@ -3,14 +3,14 @@ import math
 import time
 import uuid
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
-from fastapi import FastAPI, Depends, HTTPException, Security
+from fastapi import Depends, FastAPI, HTTPException, Security
 
-from app.api.logger import get_json_logger
-from app.api.schemas import TelemetryInput, PredictionOutput, Prediction
-from app.api.security import Client, require_predict
 from app.api.limiter import MemoryRateLimiter
+from app.api.logger import get_json_logger
+from app.api.schemas import Prediction, PredictionOutput, TelemetryInput
+from app.api.security import Client, require_predict
 from app.core.config import settings
 from app.ml.model_adapter import ModelAdapter
 from app.services.prediction import PredictiveMaintenanceService
@@ -118,7 +118,7 @@ def predict(req: TelemetryInput, client: Client = Depends(admitted_client)):
         metadata={
             "model_version": MODEL_VERSION,
             "latency_ms": latency,
-            "timestamp_utc": datetime.now(timezone.utc),
+            "timestamp_utc": datetime.now(UTC),
             "source": source,
             "degraded": degraded
         }

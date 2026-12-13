@@ -49,7 +49,7 @@ class InferenceEngine:
                 b1 = arrays["b1"]
                 w2 = arrays["w2"]  
                 b2 = arrays["b2"]  
-            except Exception as e: # noqa : BLE001
+            except Exception as e:
                 raise FileNotFoundError(f"Model weight file corrupted: {e!s}")
         else:
             np.random.seed(42)

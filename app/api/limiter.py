@@ -1,9 +1,11 @@
 
 from collections import defaultdict, deque
+from math import ceil
 from threading import Lock
 from time import monotonic
-from math import ceil
+
 from fastapi import HTTPException
+
 
 class MemoryRateLimiter:
     def __init__(self, limit=60, window_seconds=60, clock=monotonic):
