@@ -221,3 +221,17 @@ __marimo__/
 .pkl
 .onnx
 .pt
+
+# Data and artefacts
+/data/processed/
+miruns/
+
+# Weights
+*.npz
+models/*.npz
+
+mlruns/
+mlflow.db
+
+.venv-ui/
+request_history.csv
